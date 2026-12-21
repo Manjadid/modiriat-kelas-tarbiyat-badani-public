@@ -54,6 +54,22 @@ function cloudConfigured() {
   return Boolean(config.supabaseUrl && config.supabaseAnonKey && window.supabase?.createClient);
 }
 
+function hasSupabaseConfig() {
+  const config = window.APP_CONFIG || {};
+  return Boolean(config.supabaseUrl && config.supabaseAnonKey);
+}
+
+function loadSupabaseSdk() {
+  if (window.supabase?.createClient) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2";
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("کتابخانه‌ی Supabase بارگیری نشد."));
+    document.head.appendChild(script);
+  });
+}
+
 function storageKey(user = currentUser) {
   return user ? `pe-fitness-user-${user.id}` : "pe-fitness-guest-v3";
 }
@@ -869,9 +885,15 @@ async function boot() {
   state = local || blankData();
   applyTheme();
   updateAccountDisplay();
-  if (!cloudConfigured()) {
-    showAuth();
-    $("authError").textContent = "ابر هنوز پیکربندی نشده؛ برای ادامه‌ی کار روی همین دستگاه، حالت آفلاین را انتخاب کنید.";
+  if (!hasSupabaseConfig()) {
+    startOffline();
+    return;
+  }
+  try {
+    await loadSupabaseSdk();
+  } catch (error) {
+    console.error("Could not load cloud client", error);
+    showAuth(`${error.message} می‌توانید در حالت آفلاین ادامه دهید.`);
     return;
   }
   const config = window.APP_CONFIG;
